@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Bell, Search, Menu, Sun, Moon, ChevronDown, User, Settings, LogOut } from 'lucide-react';
 
 interface HeaderProps {
@@ -10,16 +10,6 @@ const Header: React.FC<HeaderProps> = ({ onMenuClick, sidebarCollapsed = false }
     const [darkMode, setDarkMode] = useState(false);
     const [showNotifications, setShowNotifications] = useState(false);
     const [showUserMenu, setShowUserMenu] = useState(false);
-    const [headerPadding, setHeaderPadding] = useState('lg:pl-64');
-
-    // Cập nhật padding dựa trên trạng thái sidebar
-    useEffect(() => {
-        if (sidebarCollapsed) {
-            setHeaderPadding('lg:pl-20');
-        } else {
-            setHeaderPadding('lg:pl-64');
-        }
-    }, [sidebarCollapsed]);
 
     const notifications = [
         { id: 1, message: 'Người dùng mới đã đăng ký', time: '2 phút trước', type: 'user' },
@@ -43,7 +33,7 @@ const Header: React.FC<HeaderProps> = ({ onMenuClick, sidebarCollapsed = false }
 
     return (
         <header className="sticky top-0 z-30 border-b border-gray-200 bg-white transition-all duration-300">
-            <div className={`flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8 transition-all duration-300 ${headerPadding}`}>
+            <div className={`flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8 transition-all duration-300`}>
                 {/* Left section */}
                 <div className="flex items-center">
                     {/* Mobile menu button */}
@@ -126,8 +116,8 @@ const Header: React.FC<HeaderProps> = ({ onMenuClick, sidebarCollapsed = false }
                                                 className="px-4 py-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0 flex items-start"
                                             >
                                                 <div className={`h-2 w-2 rounded-full mt-2 flex-shrink-0 ${notification.type === 'user' ? 'bg-blue-500' :
-                                                        notification.type === 'cashback' ? 'bg-green-500' :
-                                                            notification.type === 'gift' ? 'bg-purple-500' : 'bg-orange-500'
+                                                    notification.type === 'cashback' ? 'bg-green-500' :
+                                                        notification.type === 'gift' ? 'bg-purple-500' : 'bg-orange-500'
                                                     }`} />
                                                 <div className="ml-3 flex-1">
                                                     <p className="text-sm text-gray-900">{notification.message}</p>

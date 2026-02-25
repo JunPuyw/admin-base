@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
     LayoutDashboard,
@@ -14,24 +14,22 @@ import {
     ChevronRight,
     Home,
     ListTodo,
+    Banknote,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
 interface SidebarProps {
     onClose?: () => void;
+    collapsed: boolean;
     onCollapseChange?: (collapsed: boolean) => void;
 }
 
 
-const Sidebar: React.FC<SidebarProps> = ({ onClose, onCollapseChange }) => {
+const Sidebar: React.FC<SidebarProps> = ({ onClose, collapsed, onCollapseChange }) => {
     const { user, logout } = useAuth();
-    const [collapsed, setCollapsed] = useState(() => {
-        const saved = localStorage.getItem('sidebarCollapsed');
-        return saved ? JSON.parse(saved) : false;
-    });
+
     const handleToggleCollapse = () => {
         const newCollapsed = !collapsed;
-        setCollapsed(newCollapsed);
         localStorage.setItem('sidebarCollapsed', JSON.stringify(newCollapsed));
 
         if (onCollapseChange) {
@@ -43,6 +41,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose, onCollapseChange }) => {
         { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { path: '/users', label: 'Người dùng', icon: Users },
         { path: '/cashback', label: 'Cashback', icon: DollarSign },
+        { path: '/withdraw-requests', label: 'Yêu cầu rút tiền', icon: Banknote },
         { path: '/gifts', label: 'Quà tặng', icon: Gift },
         { path: '/tasks', label: 'Nhiệm vụ', icon: ListTodo },
         { path: '/platforms', label: 'Nền tảng', icon: ShoppingBag },
@@ -79,7 +78,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose, onCollapseChange }) => {
 
                     {/* Toggle button - only show on desktop */}
                     <button
-                        onClick={() => setCollapsed(!collapsed)}
+                        onClick={handleToggleCollapse}
                         className="hidden lg:block p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100"
                         title={collapsed ? "Mở rộng" : "Thu gọn"}
                     >
@@ -100,12 +99,11 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose, onCollapseChange }) => {
                         to={item.path}
                         onClick={onClose}
                         className={({ isActive }) =>
-                            `group flex items-center rounded-lg px-3 py-3 text-sm font-medium transition-colors ${isActive
+                            `group relative flex items-center rounded-lg px-3 py-3 text-sm font-medium transition-colors ${isActive
                                 ? 'bg-blue-50 text-blue-600'
                                 : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
                             }`
                         }
-                        title={collapsed ? item.label : ''}
                     >
                         <item.icon className={`h-5 w-5 flex-shrink-0 ${collapsed ? 'mx-auto' : 'mr-3'}`} />
                         {!collapsed && (

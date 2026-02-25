@@ -14,37 +14,50 @@ import {
     Award,
     Clock,
 } from 'lucide-react';
+import taskApi from '../../lib/api/taskApi';
+
+// Interface cho dữ liệu task
+interface TaskFormData {
+    code: string;
+    name: string;
+    description: string;
+    category: string;
+    instructions: string;
+    related_links: string[];
+    max_participants?: number;
+    user_limit: number;
+    start_at: string;
+    end_at: string;
+    verification_type: 'manual' | 'automatic' | 'link_click' | 'screenshot';
+    verification_url: string;
+    verification_instruction: string;
+    reward_type: 'points' | 'cash' | 'both';
+    reward_amount: number;
+    reward_time: 'instant' | 'review' | 'daily' | 'weekly';
+    status: 'draft' | 'active' | 'inactive';
+}
 
 const TaskCreate: React.FC = () => {
     const navigate = useNavigate();
     const [step, setStep] = useState(1);
-    const [taskData, setTaskData] = useState({
-        // Thông tin cơ bản
+    const [loading, setLoading] = useState(false);
+    const [taskData, setTaskData] = useState<TaskFormData>({
+        code: `TSK${Date.now()}`,
         name: '',
         description: '',
         category: '',
-
-        // Cách thực hiện
         instructions: '',
-        relatedLinks: [''],
-
-        // Điều kiện & giới hạn
-        maxParticipants: 100,
-        startDate: '',
-        endDate: '',
-        userLimit: 1,
-
-        // Cách kiểm tra
-        verificationType: 'link',
-        verificationUrl: '',
-        verificationInstruction: '',
-
-        // Phần thưởng
-        rewardType: 'points',
-        rewardAmount: 0,
-        rewardTime: 'after_approval',
-
-        // Trạng thái
+        related_links: [''],
+        max_participants: undefined,
+        user_limit: 1,
+        start_at: '',
+        end_at: '',
+        verification_type: 'link_click',
+        verification_url: '',
+        verification_instruction: '',
+        reward_type: 'points',
+        reward_amount: 0,
+        reward_time: 'review',
         status: 'draft'
     });
 
@@ -57,28 +70,29 @@ const TaskCreate: React.FC = () => {
     ];
 
     const verificationTypes = [
-        { value: 'link', label: 'Người dùng gửi link', icon: LinkIcon },
-        { value: 'image', label: 'Người dùng upload ảnh/video', icon: Upload },
-        { value: 'text', label: 'Người dùng nhập nội dung text', icon: FileText },
-        { value: 'admin_url', label: 'Admin kiểm tra qua URL', icon: AlertCircle },
+        { value: 'screenshot', label: 'Người dùng upload ảnh/video', icon: Upload },
+        { value: 'link_click', label: 'Người dùng gửi link', icon: LinkIcon },
+        { value: 'manual', label: 'Người dùng nhập nội dung text', icon: FileText },
+        { value: 'automatic', label: 'Tự động xác thực', icon: AlertCircle },
     ];
 
     const rewardTypes = [
         { value: 'points', label: 'Điểm' },
-        { value: 'money', label: 'Tiền' },
-        { value: 'tokens', label: 'Tokens' },
+        { value: 'cash', label: 'Tiền' },
+        { value: 'both', label: 'Điểm và Tiền' },
     ];
 
     const rewardTimes = [
-        { value: 'immediately', label: 'Ngay sau khi hoàn thành' },
-        { value: 'after_approval', label: 'Sau khi admin duyệt' },
+        { value: 'instant', label: 'Ngay sau khi hoàn thành' },
+        { value: 'review', label: 'Sau khi admin duyệt' },
+        { value: 'daily', label: 'Cộng hàng ngày' },
+        { value: 'weekly', label: 'Cộng hàng tuần' },
     ];
 
     const statuses = [
         { value: 'draft', label: 'Nháp' },
         { value: 'active', label: 'Công khai' },
-        { value: 'paused', label: 'Tạm dừng' },
-        { value: 'completed', label: 'Kết thúc' },
+        { value: 'inactive', label: 'Tạm dừng' },
     ];
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -89,35 +103,160 @@ const TaskCreate: React.FC = () => {
         }));
     };
 
+    const handleRadioChange = (name: string, value: any) => {
+        setTaskData(prev => ({
+            ...prev,
+            [name]: value
+        }));
+    };
+
     const addRelatedLink = () => {
         setTaskData(prev => ({
             ...prev,
-            relatedLinks: [...prev.relatedLinks, '']
+            related_links: [...prev.related_links, '']
         }));
     };
 
     const updateRelatedLink = (index: number, value: string) => {
-        const newLinks = [...taskData.relatedLinks];
+        const newLinks = [...taskData.related_links];
         newLinks[index] = value;
         setTaskData(prev => ({
             ...prev,
-            relatedLinks: newLinks
+            related_links: newLinks
         }));
     };
 
     const removeRelatedLink = (index: number) => {
-        const newLinks = taskData.relatedLinks.filter((_, i) => i !== index);
+        const newLinks = taskData.related_links.filter((_, i) => i !== index);
         setTaskData(prev => ({
             ...prev,
-            relatedLinks: newLinks
+            related_links: newLinks
         }));
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        console.log('Task data:', taskData);
-        // Handle form submission
-        navigate('/tasks');
+        setLoading(true);
+
+        try {
+            // Validate required fields
+            if (!taskData.name.trim()) {
+                throw new Error('Vui lòng nhập tên nhiệm vụ');
+            }
+            if (!taskData.category) {
+                throw new Error('Vui lòng chọn danh mục');
+            }
+            if (!taskData.instructions.trim()) {
+                throw new Error('Vui lòng nhập hướng dẫn thực hiện');
+            }
+            if (!taskData.reward_amount || taskData.reward_amount <= 0) {
+                throw new Error('Vui lòng nhập số lượng phần thưởng hợp lệ');
+            }
+
+            // Chuẩn bị dữ liệu để gửi - chỉ gửi các trường cần thiết
+            const submitData: any = {
+                code: taskData.code,
+                name: taskData.name,
+                category: taskData.category,
+                instructions: taskData.instructions,
+                verification_type: taskData.verification_type,
+                reward_type: taskData.reward_type,
+                reward_amount: taskData.reward_amount,
+                reward_time: taskData.reward_time,
+                status: taskData.status,
+                user_limit: taskData.user_limit || 1,
+                related_links: taskData.related_links.filter(link => link.trim() !== ''),
+            };
+
+            // Xử lý các trường optional
+            if (taskData.description.trim()) {
+                submitData.description = taskData.description;
+            }
+
+            if (taskData.max_participants) {
+                submitData.max_participants = taskData.max_participants;
+            }
+
+            if (taskData.start_at) {
+                submitData.start_at = new Date(taskData.start_at).toISOString();
+            }
+
+            if (taskData.end_at) {
+                submitData.end_at = new Date(taskData.end_at).toISOString();
+            }
+
+            if (taskData.verification_url.trim()) {
+                submitData.verification_url = taskData.verification_url;
+            }
+
+            if (taskData.verification_instruction.trim()) {
+                submitData.verification_instruction = taskData.verification_instruction;
+            }
+
+            console.log('Submitting task data:', submitData);
+
+            const response = await taskApi.createTask(submitData);
+
+            if (response.success) {
+                alert('Tạo nhiệm vụ thành công!');
+                navigate('/tasks');
+            } else {
+                throw new Error(response.message || 'Không thể tạo nhiệm vụ');
+            }
+        } catch (error: any) {
+            console.error('Error creating task:', error);
+            if (error.validationErrors) {
+                const errorMessages = Object.values(error.validationErrors).flat().join('\n');
+                alert(`Lỗi xác thực:\n${errorMessages}`);
+            } else if (error.status === 401) {
+                alert('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+                navigate('/login');
+            } else {
+                alert(error.message || 'Không thể tạo nhiệm vụ. Vui lòng thử lại.');
+            }
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Thêm validation cho từng bước
+    const validateStep = (currentStep: number): boolean => {
+        switch (currentStep) {
+            case 1:
+                if (!taskData.name.trim()) {
+                    alert('Vui lòng nhập tên nhiệm vụ');
+                    return false;
+                }
+                if (!taskData.category) {
+                    alert('Vui lòng chọn danh mục');
+                    return false;
+                }
+                return true;
+            case 2:
+                if (!taskData.instructions.trim()) {
+                    alert('Vui lòng nhập hướng dẫn thực hiện');
+                    return false;
+                }
+                return true;
+            case 5:
+                if (taskData.reward_amount <= 0) {
+                    alert('Vui lòng nhập số lượng phần thưởng hợp lệ');
+                    return false;
+                }
+                return true;
+            default:
+                return true;
+        }
+    };
+
+    const handleNextStep = () => {
+        if (validateStep(step)) {
+            setStep(prev => prev + 1);
+        }
+    };
+
+    const handlePrevStep = () => {
+        setStep(prev => prev - 1);
     };
 
     const steps = [
@@ -158,10 +297,20 @@ const TaskCreate: React.FC = () => {
                         <button
                             type="submit"
                             form="taskForm"
-                            className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
+                            disabled={loading}
+                            className={`inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white ${loading ? 'bg-blue-400' : 'bg-blue-600 hover:bg-blue-700'} ${loading && 'cursor-not-allowed'}`}
                         >
-                            <Save className="h-4 w-4 mr-2" />
-                            Lưu nhiệm vụ
+                            {loading ? (
+                                <>
+                                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                                    Đang xử lý...
+                                </>
+                            ) : (
+                                <>
+                                    <Save className="h-4 w-4 mr-2" />
+                                    Lưu nhiệm vụ
+                                </>
+                            )}
                         </button>
                     </div>
                 </div>
@@ -202,6 +351,25 @@ const TaskCreate: React.FC = () => {
                         <div className="space-y-6">
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-2">
+                                    Trạng thái *
+                                </label>
+                                <select
+                                    name="status"
+                                    value={taskData.status}
+                                    onChange={handleInputChange}
+                                    className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                                    required
+                                >
+                                    {statuses.map((status) => (
+                                        <option key={status.value} value={status.value}>
+                                            {status.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">
                                     Tên nhiệm vụ *
                                 </label>
                                 <input
@@ -237,7 +405,7 @@ const TaskCreate: React.FC = () => {
 
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                                    Mô tả chi tiết *
+                                    Mô tả chi tiết
                                 </label>
                                 <textarea
                                     name="description"
@@ -246,7 +414,6 @@ const TaskCreate: React.FC = () => {
                                     rows={4}
                                     className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                                     placeholder="Mô tả chi tiết về nhiệm vụ..."
-                                    required
                                 />
                             </div>
                         </div>
@@ -255,7 +422,7 @@ const TaskCreate: React.FC = () => {
                             <div></div>
                             <button
                                 type="button"
-                                onClick={() => setStep(2)}
+                                onClick={handleNextStep}
                                 className="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
                             >
                                 Tiếp theo
@@ -297,7 +464,7 @@ const TaskCreate: React.FC = () => {
                                         + Thêm link
                                     </button>
                                 </div>
-                                {taskData.relatedLinks.map((link, index) => (
+                                {taskData.related_links.map((link, index) => (
                                     <div key={index} className="flex items-center space-x-2 mb-2">
                                         <input
                                             type="url"
@@ -306,7 +473,7 @@ const TaskCreate: React.FC = () => {
                                             className="flex-1 block px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                                             placeholder="https://example.com"
                                         />
-                                        {taskData.relatedLinks.length > 1 && (
+                                        {taskData.related_links.length > 1 && (
                                             <button
                                                 type="button"
                                                 onClick={() => removeRelatedLink(index)}
@@ -323,14 +490,14 @@ const TaskCreate: React.FC = () => {
                         <div className="mt-8 flex justify-between">
                             <button
                                 type="button"
-                                onClick={() => setStep(1)}
+                                onClick={handlePrevStep}
                                 className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
                             >
                                 Quay lại
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setStep(3)}
+                                onClick={handleNextStep}
                                 className="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
                             >
                                 Tiếp theo
@@ -353,11 +520,18 @@ const TaskCreate: React.FC = () => {
                                         <Users className="h-5 w-5 text-gray-400 mr-2" />
                                         <input
                                             type="number"
-                                            name="maxParticipants"
-                                            value={taskData.maxParticipants}
-                                            onChange={handleInputChange}
+                                            name="max_participants"
+                                            value={taskData.max_participants || ''}
+                                            onChange={(e) => {
+                                                const value = e.target.value === '' ? undefined : parseInt(e.target.value);
+                                                setTaskData(prev => ({
+                                                    ...prev,
+                                                    max_participants: value
+                                                }));
+                                            }}
                                             min="1"
                                             className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                                            placeholder="Không giới hạn"
                                         />
                                     </div>
                                 </div>
@@ -369,14 +543,11 @@ const TaskCreate: React.FC = () => {
                                     <div className="flex items-center">
                                         <Users className="h-5 w-5 text-gray-400 mr-2" />
                                         <input
-                                            type="number"
-                                            name="userLimit"
-                                            value={taskData.userLimit}
-                                            onChange={handleInputChange}
-                                            min="1"
-                                            className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                                            type="hidden"
+                                            name="user_limit"
+                                            value="1"
                                         />
-                                        <span className="ml-2 text-gray-500">lần</span>
+                                        <span className="ml-2 text-gray-500">1 - lần</span>
                                     </div>
                                 </div>
                             </div>
@@ -384,34 +555,32 @@ const TaskCreate: React.FC = () => {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        Thời gian bắt đầu *
+                                        Thời gian bắt đầu
                                     </label>
                                     <div className="flex items-center">
                                         <Calendar className="h-5 w-5 text-gray-400 mr-2" />
                                         <input
                                             type="datetime-local"
-                                            name="startDate"
-                                            value={taskData.startDate}
+                                            name="start_at"
+                                            value={taskData.start_at}
                                             onChange={handleInputChange}
                                             className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                                            required
                                         />
                                     </div>
                                 </div>
 
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        Thời gian kết thúc *
+                                        Thời gian kết thúc
                                     </label>
                                     <div className="flex items-center">
                                         <Calendar className="h-5 w-5 text-gray-400 mr-2" />
                                         <input
                                             type="datetime-local"
-                                            name="endDate"
-                                            value={taskData.endDate}
+                                            name="end_at"
+                                            value={taskData.end_at}
                                             onChange={handleInputChange}
                                             className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                                            required
                                         />
                                     </div>
                                 </div>
@@ -421,14 +590,14 @@ const TaskCreate: React.FC = () => {
                         <div className="mt-8 flex justify-between">
                             <button
                                 type="button"
-                                onClick={() => setStep(2)}
+                                onClick={handlePrevStep}
                                 className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
                             >
                                 Quay lại
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setStep(4)}
+                                onClick={handleNextStep}
                                 className="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
                             >
                                 Tiếp theo
@@ -452,20 +621,20 @@ const TaskCreate: React.FC = () => {
                                         return (
                                             <label
                                                 key={type.value}
-                                                className={`relative flex items-center p-4 border rounded-lg cursor-pointer ${taskData.verificationType === type.value
+                                                className={`relative flex items-center p-4 border rounded-lg cursor-pointer ${taskData.verification_type === type.value
                                                     ? 'border-blue-500 bg-blue-50'
                                                     : 'border-gray-300 hover:border-gray-400'
                                                     }`}
                                             >
                                                 <input
                                                     type="radio"
-                                                    name="verificationType"
+                                                    name="verification_type"
                                                     value={type.value}
-                                                    checked={taskData.verificationType === type.value}
-                                                    onChange={handleInputChange}
+                                                    checked={taskData.verification_type === type.value}
+                                                    onChange={() => handleRadioChange('verification_type', type.value)}
                                                     className="sr-only"
                                                 />
-                                                <div className={`flex items-center justify-center w-8 h-8 rounded mr-3 ${taskData.verificationType === type.value
+                                                <div className={`flex items-center justify-center w-8 h-8 rounded mr-3 ${taskData.verification_type === type.value
                                                     ? 'bg-blue-100 text-blue-600'
                                                     : 'bg-gray-100 text-gray-600'
                                                     }`}>
@@ -482,15 +651,15 @@ const TaskCreate: React.FC = () => {
                                 </div>
                             </div>
 
-                            {taskData.verificationType === 'admin_url' && (
+                            {taskData.verification_type === 'link_click' && (
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        URL để admin kiểm tra *
+                                        URL cần kiểm tra
                                     </label>
                                     <input
                                         type="url"
-                                        name="verificationUrl"
-                                        value={taskData.verificationUrl}
+                                        name="verification_url"
+                                        value={taskData.verification_url}
                                         onChange={handleInputChange}
                                         className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                                         placeholder="https://example.com/verify"
@@ -503,8 +672,8 @@ const TaskCreate: React.FC = () => {
                                     Hướng dẫn kiểm tra cho người dùng
                                 </label>
                                 <textarea
-                                    name="verificationInstruction"
-                                    value={taskData.verificationInstruction}
+                                    name="verification_instruction"
+                                    value={taskData.verification_instruction}
                                     onChange={handleInputChange}
                                     rows={3}
                                     className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
@@ -516,14 +685,14 @@ const TaskCreate: React.FC = () => {
                         <div className="mt-8 flex justify-between">
                             <button
                                 type="button"
-                                onClick={() => setStep(3)}
+                                onClick={handlePrevStep}
                                 className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
                             >
                                 Quay lại
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setStep(5)}
+                                onClick={handleNextStep}
                                 className="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
                             >
                                 Tiếp theo
@@ -543,8 +712,8 @@ const TaskCreate: React.FC = () => {
                                         Loại phần thưởng *
                                     </label>
                                     <select
-                                        name="rewardType"
-                                        value={taskData.rewardType}
+                                        name="reward_type"
+                                        value={taskData.reward_type}
                                         onChange={handleInputChange}
                                         className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                                     >
@@ -564,8 +733,8 @@ const TaskCreate: React.FC = () => {
                                         <Award className="h-5 w-5 text-gray-400 mr-2" />
                                         <input
                                             type="number"
-                                            name="rewardAmount"
-                                            value={taskData.rewardAmount}
+                                            name="reward_amount"
+                                            value={taskData.reward_amount}
                                             onChange={handleInputChange}
                                             min="0"
                                             step="1"
@@ -585,10 +754,10 @@ const TaskCreate: React.FC = () => {
                                         <label key={time.value} className="flex items-center">
                                             <input
                                                 type="radio"
-                                                name="rewardTime"
+                                                name="reward_time"
                                                 value={time.value}
-                                                checked={taskData.rewardTime === time.value}
-                                                onChange={handleInputChange}
+                                                checked={taskData.reward_time === time.value}
+                                                onChange={() => handleRadioChange('reward_time', time.value)}
                                                 className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300"
                                             />
                                             <span className="ml-3 text-sm text-gray-700">
@@ -603,14 +772,14 @@ const TaskCreate: React.FC = () => {
                         <div className="mt-8 flex justify-between">
                             <button
                                 type="button"
-                                onClick={() => setStep(4)}
+                                onClick={handlePrevStep}
                                 className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
                             >
                                 Quay lại
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setStep(6)}
+                                onClick={handleNextStep}
                                 className="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
                             >
                                 Tiếp theo
@@ -639,6 +808,16 @@ const TaskCreate: React.FC = () => {
                                             {categories.find(c => c.value === taskData.category)?.label || 'Chưa chọn'}
                                         </p>
                                     </div>
+                                    <div>
+                                        <p className="text-sm text-gray-500">Trạng thái</p>
+                                        <p className="text-sm font-medium text-gray-900">
+                                            {statuses.find(s => s.value === taskData.status)?.label}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-gray-500">Mã nhiệm vụ</p>
+                                        <p className="text-sm font-medium text-gray-900">{taskData.code}</p>
+                                    </div>
                                 </div>
                             </div>
 
@@ -649,22 +828,24 @@ const TaskCreate: React.FC = () => {
                                     <div>
                                         <p className="text-sm text-gray-500">Thời gian bắt đầu</p>
                                         <p className="text-sm font-medium text-gray-900">
-                                            {taskData.startDate ? new Date(taskData.startDate).toLocaleString() : 'Chưa đặt'}
+                                            {taskData.start_at ? new Date(taskData.start_at).toLocaleString('vi-VN') : 'Không giới hạn'}
                                         </p>
                                     </div>
                                     <div>
                                         <p className="text-sm text-gray-500">Thời gian kết thúc</p>
                                         <p className="text-sm font-medium text-gray-900">
-                                            {taskData.endDate ? new Date(taskData.endDate).toLocaleString() : 'Chưa đặt'}
+                                            {taskData.end_at ? new Date(taskData.end_at).toLocaleString('vi-VN') : 'Không giới hạn'}
                                         </p>
                                     </div>
                                     <div>
                                         <p className="text-sm text-gray-500">Số người tối đa</p>
-                                        <p className="text-sm font-medium text-gray-900">{taskData.maxParticipants}</p>
+                                        <p className="text-sm font-medium text-gray-900">
+                                            {taskData.max_participants || 'Không giới hạn'}
+                                        </p>
                                     </div>
                                     <div>
                                         <p className="text-sm text-gray-500">Giới hạn mỗi user</p>
-                                        <p className="text-sm font-medium text-gray-900">{taskData.userLimit} lần</p>
+                                        <p className="text-sm font-medium text-gray-900">{taskData.user_limit} lần</p>
                                     </div>
                                 </div>
                             </div>
@@ -675,9 +856,15 @@ const TaskCreate: React.FC = () => {
                                 <div>
                                     <p className="text-sm text-gray-500">Hình thức kiểm tra</p>
                                     <p className="text-sm font-medium text-gray-900">
-                                        {verificationTypes.find(v => v.value === taskData.verificationType)?.label}
+                                        {verificationTypes.find(v => v.value === taskData.verification_type)?.label}
                                     </p>
                                 </div>
+                                {taskData.verification_instruction && (
+                                    <div className="mt-2">
+                                        <p className="text-sm text-gray-500">Hướng dẫn kiểm tra</p>
+                                        <p className="text-sm font-medium text-gray-900">{taskData.verification_instruction}</p>
+                                    </div>
+                                )}
                             </div>
 
                             {/* Rewards Review */}
@@ -687,36 +874,68 @@ const TaskCreate: React.FC = () => {
                                     <div>
                                         <p className="text-sm text-gray-500">Loại phần thưởng</p>
                                         <p className="text-sm font-medium text-gray-900">
-                                            {rewardTypes.find(r => r.value === taskData.rewardType)?.label}
+                                            {rewardTypes.find(r => r.value === taskData.reward_type)?.label}
                                         </p>
                                     </div>
                                     <div>
                                         <p className="text-sm text-gray-500">Số lượng</p>
-                                        <p className="text-sm font-medium text-gray-900">{taskData.rewardAmount}</p>
+                                        <p className="text-sm font-medium text-gray-900">{taskData.reward_amount.toLocaleString()}</p>
                                     </div>
                                     <div>
                                         <p className="text-sm text-gray-500">Thời điểm cộng thưởng</p>
                                         <p className="text-sm font-medium text-gray-900">
-                                            {rewardTimes.find(r => r.value === taskData.rewardTime)?.label}
+                                            {rewardTimes.find(r => r.value === taskData.reward_time)?.label}
                                         </p>
                                     </div>
                                 </div>
                             </div>
+
+                            {/* Thêm section hướng dẫn và link liên quan */}
+                            <div className="border-b border-gray-200 pb-6">
+                                <h3 className="text-md font-medium text-gray-900 mb-3">Hướng dẫn thực hiện</h3>
+                                <div>
+                                    <p className="text-sm text-gray-500">Hướng dẫn chi tiết</p>
+                                    <p className="text-sm font-medium text-gray-900 mt-1">{taskData.instructions}</p>
+                                </div>
+                                {taskData.related_links.filter(link => link.trim() !== '').length > 0 && (
+                                    <div className="mt-4">
+                                        <p className="text-sm text-gray-500">Link liên quan</p>
+                                        <ul className="mt-1 space-y-1">
+                                            {taskData.related_links.filter(link => link.trim() !== '').map((link, index) => (
+                                                <li key={index} className="text-sm font-medium text-gray-900">
+                                                    {link}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Thêm section mô tả nếu có */}
+                            {taskData.description.trim() && (
+                                <div className="border-b border-gray-200 pb-6">
+                                    <h3 className="text-md font-medium text-gray-900 mb-3">Mô tả chi tiết</h3>
+                                    <div>
+                                        <p className="text-sm font-medium text-gray-900">{taskData.description}</p>
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         <div className="mt-8 flex justify-between">
                             <button
                                 type="button"
-                                onClick={() => setStep(5)}
+                                onClick={handlePrevStep}
                                 className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 bg-white hover:bg-gray-50"
                             >
                                 Quay lại
                             </button>
                             <button
                                 type="submit"
-                                className="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-green-600 hover:bg-green-700"
+                                disabled={loading}
+                                className={`px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white ${loading ? 'bg-green-400' : 'bg-green-600 hover:bg-green-700'} ${loading && 'cursor-not-allowed'}`}
                             >
-                                Tạo nhiệm vụ
+                                {loading ? 'Đang tạo...' : 'Tạo nhiệm vụ'}
                             </button>
                         </div>
                     </div>

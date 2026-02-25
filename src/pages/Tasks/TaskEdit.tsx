@@ -14,33 +14,55 @@ import {
     Clock,
     Trash2,
 } from 'lucide-react';
+import taskApi, { type RewardTask } from '../../lib/api/taskApi';
+
+// Tạo một interface để xử lý form state
+interface TaskFormData {
+    code: string;
+    name: string;
+    description?: string;
+    category: string;
+    instructions: string;
+    related_links?: string[];
+    max_participants?: number;
+    user_limit?: number;
+    start_at?: string;
+    end_at?: string;
+    verification_type: 'manual' | 'automatic' | 'link_click' | 'screenshot';
+    verification_url?: string;
+    verification_instruction?: string;
+    reward_type: 'points' | 'cash' | 'both';
+    reward_amount: number;
+    reward_time: 'instant' | 'review' | 'daily' | 'weekly';
+    status: 'draft' | 'active' | 'inactive';
+    id?: number;
+    created_by?: number;
+    created_at?: string;
+    updated_at?: string;
+}
 
 const TaskEdit: React.FC = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
     const [step, setStep] = useState(1);
-    const [taskData, setTaskData] = useState({
-        id: id || '',
+    const [loading, setLoading] = useState(false);
+    const [taskData, setTaskData] = useState<TaskFormData>({
+        code: '',
         name: '',
-        description: '',
+        description: undefined,
         category: '',
-
         instructions: '',
-        relatedLinks: [''],
-
-        maxParticipants: 100,
-        startDate: '',
-        endDate: '',
-        userLimit: 1,
-
-        verificationType: 'link',
-        verificationUrl: '',
-        verificationInstruction: '',
-
-        rewardType: 'points',
-        rewardAmount: 0,
-        rewardTime: 'after_approval',
-
+        related_links: [],
+        max_participants: undefined,
+        user_limit: 1,
+        start_at: '',
+        end_at: '',
+        verification_type: 'link_click',
+        verification_url: undefined,
+        verification_instruction: undefined,
+        reward_type: 'points',
+        reward_amount: 0,
+        reward_time: 'review',
         status: 'draft'
     });
 
@@ -53,101 +75,193 @@ const TaskEdit: React.FC = () => {
     ];
 
     const verificationTypes = [
-        { value: 'link', label: 'Người dùng gửi link', icon: LinkIcon },
-        { value: 'image', label: 'Người dùng upload ảnh/video', icon: Upload },
-        { value: 'text', label: 'Người dùng nhập nội dung text', icon: FileText },
-        { value: 'admin_url', label: 'Admin kiểm tra qua URL', icon: AlertCircle },
+        { value: 'screenshot', label: 'Người dùng upload ảnh/video', icon: Upload },
+        { value: 'link_click', label: 'Người dùng gửi link', icon: LinkIcon },
+        { value: 'manual', label: 'Người dùng nhập nội dung text', icon: FileText },
+        { value: 'automatic', label: 'Tự động xác thực', icon: AlertCircle },
     ];
 
     const rewardTypes = [
         { value: 'points', label: 'Điểm' },
-        { value: 'money', label: 'Tiền' },
-        { value: 'tokens', label: 'Tokens' },
+        { value: 'cash', label: 'Tiền' },
+        { value: 'both', label: 'Điểm và Tiền' },
     ];
 
     const rewardTimes = [
-        { value: 'immediately', label: 'Ngay sau khi hoàn thành' },
-        { value: 'after_approval', label: 'Sau khi admin duyệt' },
+        { value: 'instant', label: 'Ngay sau khi hoàn thành' },
+        { value: 'review', label: 'Sau khi admin duyệt' },
+        { value: 'daily', label: 'Cộng hàng ngày' },
+        { value: 'weekly', label: 'Cộng hàng tuần' },
     ];
 
     const statuses = [
         { value: 'draft', label: 'Nháp' },
         { value: 'active', label: 'Công khai' },
-        { value: 'paused', label: 'Tạm dừng' },
-        { value: 'completed', label: 'Kết thúc' },
+        { value: 'inactive', label: 'Tạm dừng' },
     ];
 
-    // Mock data - In real app, fetch from API
     useEffect(() => {
-        // Simulate API call
-        const mockTaskData = {
-            id: id || '',
-            name: 'Like và Share bài viết trên Facebook',
-            description: 'Like fanpage và share bài viết về sản phẩm mới đến ít nhất 50 người bạn',
-            category: 'social',
-
-            instructions: `1. Truy cập fanpage của chúng tôi: https://facebook.com/example\n2. Like và theo dõi fanpage\n3. Share bài viết ghim trên fanpage\n4. Đặt chế độ công khai\n5. Để lại comment "Đã hoàn thành"`,
-            relatedLinks: [
-                'https://facebook.com/example',
-                'https://example.com/guidelines',
-            ],
-
-            maxParticipants: 1000,
-            startDate: '2024-01-15T09:00',
-            endDate: '2024-01-31T23:59',
-            userLimit: 1,
-
-            verificationType: 'link',
-            verificationUrl: '',
-            verificationInstruction: 'Gửi link bài viết đã share (bài viết phải ở chế độ công khai)',
-
-            rewardType: 'points',
-            rewardAmount: 500,
-            rewardTime: 'after_approval',
-
-            status: 'active'
-        };
-
-        setTaskData(mockTaskData);
+        if (id) {
+            fetchTask();
+        }
     }, [id]);
+
+    const fetchTask = async () => {
+        try {
+            const response = await taskApi.getTask(parseInt(id!));
+            const task = response.data;
+
+            // Format data for form - chuyển đổi các giá trị null thành undefined
+            setTaskData({
+                ...task,
+                description: task.description || undefined,
+                related_links: task.related_links || [],
+                max_participants: task.max_participants || undefined,
+                user_limit: task.user_limit || 1,
+                start_at: task.start_at ? task.start_at.slice(0, 16) : undefined,
+                end_at: task.end_at ? task.end_at.slice(0, 16) : undefined,
+                verification_url: task.verification_url || undefined,
+                verification_instruction: task.verification_instruction || undefined,
+                // Giữ nguyên các giá trị khác
+                code: task.code,
+                name: task.name,
+                category: task.category,
+                instructions: task.instructions,
+                verification_type: task.verification_type,
+                reward_type: task.reward_type,
+                reward_amount: task.reward_amount,
+                reward_time: task.reward_time,
+                status: task.status,
+                id: task.id,
+                created_by: task.created_by,
+                created_at: task.created_at,
+                updated_at: task.updated_at,
+            });
+        } catch (error) {
+            console.error('Error fetching task:', error);
+            alert('Không thể tải thông tin nhiệm vụ');
+            navigate('/tasks');
+        }
+    };
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
         setTaskData(prev => ({
             ...prev,
-            [name]: value
+            [name]: value === '' ? undefined : value // Chuyển chuỗi rỗng thành undefined
         }));
     };
 
     const addRelatedLink = () => {
         setTaskData(prev => ({
             ...prev,
-            relatedLinks: [...prev.relatedLinks, '']
+            related_links: [...(prev.related_links || []), '']
         }));
     };
 
     const updateRelatedLink = (index: number, value: string) => {
-        const newLinks = [...taskData.relatedLinks];
+        const newLinks = [...(taskData.related_links || [])];
         newLinks[index] = value;
         setTaskData(prev => ({
             ...prev,
-            relatedLinks: newLinks
+            related_links: newLinks
         }));
     };
 
     const removeRelatedLink = (index: number) => {
-        const newLinks = taskData.relatedLinks.filter((_, i) => i !== index);
+        const newLinks = (taskData.related_links || []).filter((_, i) => i !== index);
         setTaskData(prev => ({
             ...prev,
-            relatedLinks: newLinks
+            related_links: newLinks
         }));
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        console.log('Updated task data:', taskData);
-        // Handle form submission
-        navigate('/tasks');
+        if (!taskData.id) return;
+
+        setLoading(true);
+
+        try {
+            if (!taskData.name.trim()) {
+                throw new Error('Vui lòng nhập tên nhiệm vụ');
+            }
+            if (!taskData.category) {
+                throw new Error('Vui lòng chọn danh mục');
+            }
+            if (!taskData.instructions.trim()) {
+                throw new Error('Vui lòng nhập hướng dẫn thực hiện');
+            }
+            if (!taskData.reward_amount || taskData.reward_amount <= 0) {
+                throw new Error('Vui lòng nhập số lượng phần thưởng hợp lệ');
+            }
+
+            // Chuẩn bị dữ liệu để gửi - chỉ gửi các trường cần thiết
+            const submitData: Partial<RewardTask> = {
+                code: taskData.code,
+                name: taskData.name,
+                description: taskData.description,
+                category: taskData.category,
+                instructions: taskData.instructions,
+                related_links: (taskData.related_links || []).filter(link => link && link.trim() !== ''),
+                max_participants: taskData.max_participants,
+                user_limit: taskData.user_limit || 1,
+                verification_type: taskData.verification_type,
+                verification_url: taskData.verification_url,
+                verification_instruction: taskData.verification_instruction,
+                reward_type: taskData.reward_type,
+                reward_amount: taskData.reward_amount,
+                reward_time: taskData.reward_time,
+                status: taskData.status,
+            };
+
+            // Chỉ thêm start_at và end_at nếu có giá trị
+            if (taskData.start_at) {
+                submitData.start_at = new Date(taskData.start_at).toISOString();
+            }
+
+            if (taskData.end_at) {
+                submitData.end_at = new Date(taskData.end_at).toISOString();
+            }
+
+            const response = await taskApi.updateTask(taskData.id, submitData);
+
+            if (response.success) {
+                alert('Cập nhật nhiệm vụ thành công!');
+                navigate('/tasks');
+            } else {
+                throw new Error(response.message || 'Không thể cập nhật nhiệm vụ');
+            }
+        } catch (error: any) {
+            console.error('Error updating task:', error);
+            if (error.validationErrors) {
+                const errorMessages = Object.values(error.validationErrors).flat().join('\n');
+                alert(`Lỗi xác thực:\n${errorMessages}`);
+            } else {
+                alert(error.message || 'Không thể cập nhật nhiệm vụ. Vui lòng thử lại.');
+            }
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleDelete = async () => {
+        if (!taskData.id) return;
+
+        if (!window.confirm('Bạn có chắc chắn muốn xóa nhiệm vụ này?')) {
+            return;
+        }
+
+        try {
+            const response = await taskApi.deleteTask(taskData.id);
+            if (response.success) {
+                alert('Xóa nhiệm vụ thành công');
+                navigate('/tasks');
+            }
+        } catch (error) {
+            console.error('Error deleting task:', error);
+            alert('Không thể xóa nhiệm vụ');
+        }
     };
 
     const steps = [
@@ -174,7 +288,7 @@ const TaskEdit: React.FC = () => {
                         </button>
                         <h1 className="text-2xl font-bold text-gray-900">Chỉnh sửa nhiệm vụ</h1>
                         <p className="mt-2 text-gray-600">
-                            ID: {taskData.id}
+                            Mã: {taskData.code}
                         </p>
                     </div>
                     <div className="flex space-x-3">
@@ -188,10 +302,20 @@ const TaskEdit: React.FC = () => {
                         <button
                             type="submit"
                             form="taskEditForm"
-                            className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700"
+                            disabled={loading}
+                            className={`inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white ${loading ? 'bg-blue-400' : 'bg-blue-600 hover:bg-blue-700'} ${loading && 'cursor-not-allowed'}`}
                         >
-                            <Save className="h-4 w-4 mr-2" />
-                            Cập nhật
+                            {loading ? (
+                                <>
+                                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                                    Đang xử lý...
+                                </>
+                            ) : (
+                                <>
+                                    <Save className="h-4 w-4 mr-2" />
+                                    Cập nhật
+                                </>
+                            )}
                         </button>
                     </div>
                 </div>
@@ -286,16 +410,15 @@ const TaskEdit: React.FC = () => {
 
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                                    Mô tả chi tiết *
+                                    Mô tả chi tiết
                                 </label>
                                 <textarea
                                     name="description"
-                                    value={taskData.description}
+                                    value={taskData.description || ''}
                                     onChange={handleInputChange}
                                     rows={4}
                                     className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                                     placeholder="Mô tả chi tiết về nhiệm vụ..."
-                                    required
                                 />
                             </div>
                         </div>
@@ -346,7 +469,7 @@ const TaskEdit: React.FC = () => {
                                         + Thêm link
                                     </button>
                                 </div>
-                                {taskData.relatedLinks.map((link, index) => (
+                                {(taskData.related_links || []).map((link, index) => (
                                     <div key={index} className="flex items-center space-x-2 mb-2">
                                         <input
                                             type="url"
@@ -355,7 +478,7 @@ const TaskEdit: React.FC = () => {
                                             className="flex-1 block px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                                             placeholder="https://example.com"
                                         />
-                                        {taskData.relatedLinks.length > 1 && (
+                                        {(taskData.related_links || []).length > 1 && (
                                             <button
                                                 type="button"
                                                 onClick={() => removeRelatedLink(index)}
@@ -402,11 +525,18 @@ const TaskEdit: React.FC = () => {
                                         <Users className="h-5 w-5 text-gray-400 mr-2" />
                                         <input
                                             type="number"
-                                            name="maxParticipants"
-                                            value={taskData.maxParticipants}
-                                            onChange={handleInputChange}
+                                            name="max_participants"
+                                            value={taskData.max_participants || ''}
+                                            onChange={(e) => {
+                                                const value = e.target.value === '' ? undefined : parseInt(e.target.value);
+                                                setTaskData(prev => ({
+                                                    ...prev,
+                                                    max_participants: value
+                                                }));
+                                            }}
                                             min="1"
                                             className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                                            placeholder="Không giới hạn"
                                         />
                                     </div>
                                 </div>
@@ -418,14 +548,11 @@ const TaskEdit: React.FC = () => {
                                     <div className="flex items-center">
                                         <Users className="h-5 w-5 text-gray-400 mr-2" />
                                         <input
-                                            type="number"
-                                            name="userLimit"
-                                            value={taskData.userLimit}
-                                            onChange={handleInputChange}
-                                            min="1"
-                                            className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                                            type="hidden"
+                                            name="user_limit"
+                                            value="1"
                                         />
-                                        <span className="ml-2 text-gray-500">lần</span>
+                                        <span className="ml-2 text-gray-500">1 - lần</span>
                                     </div>
                                 </div>
                             </div>
@@ -433,34 +560,32 @@ const TaskEdit: React.FC = () => {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        Thời gian bắt đầu *
+                                        Thời gian bắt đầu
                                     </label>
                                     <div className="flex items-center">
                                         <Calendar className="h-5 w-5 text-gray-400 mr-2" />
                                         <input
                                             type="datetime-local"
-                                            name="startDate"
-                                            value={taskData.startDate}
+                                            name="start_at"
+                                            value={taskData.start_at || ''}
                                             onChange={handleInputChange}
                                             className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                                            required
                                         />
                                     </div>
                                 </div>
 
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        Thời gian kết thúc *
+                                        Thời gian kết thúc
                                     </label>
                                     <div className="flex items-center">
                                         <Calendar className="h-5 w-5 text-gray-400 mr-2" />
                                         <input
                                             type="datetime-local"
-                                            name="endDate"
-                                            value={taskData.endDate}
+                                            name="end_at"
+                                            value={taskData.end_at || ''}
                                             onChange={handleInputChange}
                                             className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
-                                            required
                                         />
                                     </div>
                                 </div>
@@ -501,20 +626,20 @@ const TaskEdit: React.FC = () => {
                                         return (
                                             <label
                                                 key={type.value}
-                                                className={`relative flex items-center p-4 border rounded-lg cursor-pointer ${taskData.verificationType === type.value
+                                                className={`relative flex items-center p-4 border rounded-lg cursor-pointer ${taskData.verification_type === type.value
                                                     ? 'border-blue-500 bg-blue-50'
                                                     : 'border-gray-300 hover:border-gray-400'
                                                     }`}
                                             >
                                                 <input
                                                     type="radio"
-                                                    name="verificationType"
+                                                    name="verification_type"
                                                     value={type.value}
-                                                    checked={taskData.verificationType === type.value}
+                                                    checked={taskData.verification_type === type.value}
                                                     onChange={handleInputChange}
                                                     className="sr-only"
                                                 />
-                                                <div className={`flex items-center justify-center w-8 h-8 rounded mr-3 ${taskData.verificationType === type.value
+                                                <div className={`flex items-center justify-center w-8 h-8 rounded mr-3 ${taskData.verification_type === type.value
                                                     ? 'bg-blue-100 text-blue-600'
                                                     : 'bg-gray-100 text-gray-600'
                                                     }`}>
@@ -531,15 +656,15 @@ const TaskEdit: React.FC = () => {
                                 </div>
                             </div>
 
-                            {taskData.verificationType === 'admin_url' && (
+                            {taskData.verification_type === 'link_click' && (
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        URL để admin kiểm tra *
+                                        URL cần kiểm tra
                                     </label>
                                     <input
                                         type="url"
-                                        name="verificationUrl"
-                                        value={taskData.verificationUrl}
+                                        name="verification_url"
+                                        value={taskData.verification_url || ''}
                                         onChange={handleInputChange}
                                         className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                                         placeholder="https://example.com/verify"
@@ -552,8 +677,8 @@ const TaskEdit: React.FC = () => {
                                     Hướng dẫn kiểm tra cho người dùng
                                 </label>
                                 <textarea
-                                    name="verificationInstruction"
-                                    value={taskData.verificationInstruction}
+                                    name="verification_instruction"
+                                    value={taskData.verification_instruction || ''}
                                     onChange={handleInputChange}
                                     rows={3}
                                     className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
@@ -592,8 +717,8 @@ const TaskEdit: React.FC = () => {
                                         Loại phần thưởng *
                                     </label>
                                     <select
-                                        name="rewardType"
-                                        value={taskData.rewardType}
+                                        name="reward_type"
+                                        value={taskData.reward_type}
                                         onChange={handleInputChange}
                                         className="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
                                     >
@@ -613,8 +738,8 @@ const TaskEdit: React.FC = () => {
                                         <Award className="h-5 w-5 text-gray-400 mr-2" />
                                         <input
                                             type="number"
-                                            name="rewardAmount"
-                                            value={taskData.rewardAmount}
+                                            name="reward_amount"
+                                            value={taskData.reward_amount}
                                             onChange={handleInputChange}
                                             min="0"
                                             step="1"
@@ -634,9 +759,9 @@ const TaskEdit: React.FC = () => {
                                         <label key={time.value} className="flex items-center">
                                             <input
                                                 type="radio"
-                                                name="rewardTime"
+                                                name="reward_time"
                                                 value={time.value}
-                                                checked={taskData.rewardTime === time.value}
+                                                checked={taskData.reward_time === time.value}
                                                 onChange={handleInputChange}
                                                 className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300"
                                             />
@@ -688,8 +813,8 @@ const TaskEdit: React.FC = () => {
                                 <h3 className="text-md font-medium text-gray-900 mb-3">Thông tin cơ bản</h3>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div>
-                                        <p className="text-sm text-gray-500">ID nhiệm vụ</p>
-                                        <p className="text-sm font-medium text-gray-900">{taskData.id}</p>
+                                        <p className="text-sm text-gray-500">Mã nhiệm vụ</p>
+                                        <p className="text-sm font-medium text-gray-900">{taskData.code}</p>
                                     </div>
                                     <div>
                                         <p className="text-sm text-gray-500">Trạng thái</p>
@@ -709,7 +834,7 @@ const TaskEdit: React.FC = () => {
                                     </div>
                                     <div className="col-span-2">
                                         <p className="text-sm text-gray-500">Mô tả</p>
-                                        <p className="text-sm font-medium text-gray-900">{taskData.description}</p>
+                                        <p className="text-sm font-medium text-gray-900">{taskData.description || 'Không có mô tả'}</p>
                                     </div>
                                 </div>
                             </div>
@@ -721,22 +846,24 @@ const TaskEdit: React.FC = () => {
                                     <div>
                                         <p className="text-sm text-gray-500">Thời gian bắt đầu</p>
                                         <p className="text-sm font-medium text-gray-900">
-                                            {new Date(taskData.startDate).toLocaleString('vi-VN')}
+                                            {taskData.start_at ? new Date(taskData.start_at).toLocaleString('vi-VN') : 'Không giới hạn'}
                                         </p>
                                     </div>
                                     <div>
                                         <p className="text-sm text-gray-500">Thời gian kết thúc</p>
                                         <p className="text-sm font-medium text-gray-900">
-                                            {new Date(taskData.endDate).toLocaleString('vi-VN')}
+                                            {taskData.end_at ? new Date(taskData.end_at).toLocaleString('vi-VN') : 'Không giới hạn'}
                                         </p>
                                     </div>
                                     <div>
                                         <p className="text-sm text-gray-500">Số người tối đa</p>
-                                        <p className="text-sm font-medium text-gray-900">{taskData.maxParticipants.toLocaleString()}</p>
+                                        <p className="text-sm font-medium text-gray-900">
+                                            {taskData.max_participants ? taskData.max_participants.toLocaleString() : 'Không giới hạn'}
+                                        </p>
                                     </div>
                                     <div>
                                         <p className="text-sm text-gray-500">Giới hạn mỗi user</p>
-                                        <p className="text-sm font-medium text-gray-900">{taskData.userLimit} lần</p>
+                                        <p className="text-sm font-medium text-gray-900">{taskData.user_limit} lần</p>
                                     </div>
                                 </div>
                             </div>
@@ -747,13 +874,13 @@ const TaskEdit: React.FC = () => {
                                 <div>
                                     <p className="text-sm text-gray-500">Hình thức kiểm tra</p>
                                     <p className="text-sm font-medium text-gray-900">
-                                        {verificationTypes.find(v => v.value === taskData.verificationType)?.label}
+                                        {verificationTypes.find(v => v.value === taskData.verification_type)?.label}
                                     </p>
                                 </div>
-                                {taskData.verificationInstruction && (
+                                {taskData.verification_instruction && (
                                     <div className="mt-2">
                                         <p className="text-sm text-gray-500">Hướng dẫn kiểm tra</p>
-                                        <p className="text-sm font-medium text-gray-900">{taskData.verificationInstruction}</p>
+                                        <p className="text-sm font-medium text-gray-900">{taskData.verification_instruction}</p>
                                     </div>
                                 )}
                             </div>
@@ -769,11 +896,11 @@ const TaskEdit: React.FC = () => {
                             </div>
 
                             {/* Related Links Review */}
-                            {taskData.relatedLinks.some(link => link.trim() !== '') && (
+                            {taskData.related_links && taskData.related_links.some(link => link && link.trim() !== '') && (
                                 <div className="border-b border-gray-200 pb-6">
                                     <h3 className="text-md font-medium text-gray-900 mb-3">Link liên quan</h3>
                                     <div className="space-y-2">
-                                        {taskData.relatedLinks.filter(link => link.trim() !== '').map((link, index) => (
+                                        {taskData.related_links.filter(link => link && link.trim() !== '').map((link, index) => (
                                             <a
                                                 key={index}
                                                 href={link}
@@ -796,19 +923,19 @@ const TaskEdit: React.FC = () => {
                                     <div>
                                         <p className="text-sm text-gray-500">Loại phần thưởng</p>
                                         <p className="text-sm font-medium text-gray-900">
-                                            {rewardTypes.find(r => r.value === taskData.rewardType)?.label}
+                                            {rewardTypes.find(r => r.value === taskData.reward_type)?.label}
                                         </p>
                                     </div>
                                     <div>
                                         <p className="text-sm text-gray-500">Số lượng</p>
                                         <p className="text-sm font-medium text-gray-900">
-                                            {taskData.rewardAmount.toLocaleString()}
+                                            {taskData.reward_amount.toLocaleString()}
                                         </p>
                                     </div>
                                     <div className="col-span-2">
                                         <p className="text-sm text-gray-500">Thời điểm cộng thưởng</p>
                                         <p className="text-sm font-medium text-gray-900">
-                                            {rewardTimes.find(r => r.value === taskData.rewardTime)?.label}
+                                            {rewardTimes.find(r => r.value === taskData.reward_time)?.label}
                                         </p>
                                     </div>
                                 </div>
@@ -827,11 +954,7 @@ const TaskEdit: React.FC = () => {
                                 <button
                                     type="button"
                                     className="inline-flex items-center px-4 py-2 border border-red-300 text-red-700 rounded-md text-sm font-medium bg-white hover:bg-red-50"
-                                    onClick={() => {
-                                        if (window.confirm('Bạn có chắc chắn muốn xóa nhiệm vụ này?')) {
-                                            navigate('/tasks');
-                                        }
-                                    }}
+                                    onClick={handleDelete}
                                 >
                                     <Trash2 className="h-4 w-4 mr-2" />
                                     Xóa nhiệm vụ
@@ -847,9 +970,10 @@ const TaskEdit: React.FC = () => {
                                 </button>
                                 <button
                                     type="submit"
-                                    className="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-green-600 hover:bg-green-700"
+                                    disabled={loading}
+                                    className={`px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white ${loading ? 'bg-green-400' : 'bg-green-600 hover:bg-green-700'} ${loading && 'cursor-not-allowed'}`}
                                 >
-                                    Cập nhật nhiệm vụ
+                                    {loading ? 'Đang cập nhật...' : 'Cập nhật nhiệm vụ'}
                                 </button>
                             </div>
                         </div>

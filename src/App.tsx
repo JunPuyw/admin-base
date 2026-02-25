@@ -20,6 +20,8 @@ import TaskDetail from './pages/Tasks/TaskDetail';
 import TaskEdit from './pages/Tasks/TaskEdit';
 import AdminProfile from './pages/Admin/AdminProfile';
 import AdminManagement from './pages/Admin/AdminManagement';
+import AdminSubmissions from './pages/Admin/AdminSubmissions';
+import WithdrawRequests from './pages/WithdrawRequests';
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, isLoading } = useAuth();
 
@@ -36,8 +38,9 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
 function App() {
   return (
-    <AuthProvider>
-      <Router>
+    <Router>
+      <AuthProvider>
+
         <Routes>
           <Route path="/login" element={<Login />} />
 
@@ -102,6 +105,13 @@ function App() {
               </Layout>
             </ProtectedRoute>
           } />
+          <Route path="/withdraw-requests" element={
+            <ProtectedRoute>
+              <Layout>
+                <WithdrawRequests />
+              </Layout>
+            </ProtectedRoute>
+          } />
 
           <Route path="/gifts" element={
             <ProtectedRoute>
@@ -128,6 +138,13 @@ function App() {
             <ProtectedRoute>
               <Layout>
                 <TaskDetail />
+              </Layout>
+            </ProtectedRoute>
+          } />
+          <Route path="/admin/submissions/:id" element={
+            <ProtectedRoute>
+              <Layout>
+                <AdminSubmissions />
               </Layout>
             </ProtectedRoute>
           } />
@@ -177,8 +194,9 @@ function App() {
           } />
         </Routes>
 
-      </Router>
-    </AuthProvider>
+
+      </AuthProvider>
+    </Router>
   );
 }
 

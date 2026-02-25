@@ -28,12 +28,12 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 className={`fixed inset-y-0 left-0 z-50 transform lg:hidden transition-transform duration-300 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
                     }`}
             >
-                <Sidebar onClose={() => setSidebarOpen(false)} />
+                <Sidebar onClose={() => setSidebarOpen(false)} collapsed={false} />
             </div>
 
             {/* Desktop sidebar */}
-            <div className="hidden lg:fixed lg:inset-y-0 lg:flex">
-                <Sidebar onCollapseChange={setSidebarCollapsed} />
+            <div className={`hidden lg:fixed lg:inset-y-0 lg:flex lg:z-40 transition-all duration-300 ${sidebarCollapsed ? 'w-20' : 'w-64'}`}>
+                <Sidebar collapsed={sidebarCollapsed} onCollapseChange={setSidebarCollapsed} />
             </div>
 
             {/* Main wrapper */}
